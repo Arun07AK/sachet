@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from sachet import checks, domains, scoring
-from sachet.extract import extract
+from sachet.extract import CITIES, extract, extract_city
 from sachet.gateway import BudgetExceeded, MissingFixture, NoApiKey, SerpGateway
 from sachet.models import Finding, Money, Offer, Severity, Source
 from sachet.planner import Agent, Investigation
@@ -55,6 +55,10 @@ def test_long_blank_gap_is_read_quickly():
     offer = extract("Hello" + "\n" * 20000 + "Company: Acme\n\n  Address: 5 Lake Road, Pune")
     assert (offer.company, offer.address) == ("Acme", "5 Lake Road, Pune")
     assert time.monotonic() - start < 2  # takes about 15 seconds if every blank line rescans the rest
+
+
+def test_every_city_is_read_as_itself():
+    assert {c: extract_city(f"Our office is in {c}, India") for c in CITIES} == {c: c for c in CITIES}
 
 
 def test_domains():

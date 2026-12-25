@@ -53,7 +53,7 @@ PAY_WORDS = re.compile(
 )
 
 CITIES = [
-    "Bengaluru", "Bangalore", "Mumbai", "New Delhi", "Delhi", "Noida", "Greater Noida",
+    "Bengaluru", "Bangalore", "Mumbai", "New Delhi", "Delhi", "Greater Noida", "Noida",
     "Gurugram", "Gurgaon", "Hyderabad", "Chennai", "Pune", "Kolkata", "Ahmedabad", "Jaipur",
     "Chandigarh", "Mohali", "Patiala", "Kochi", "Cochin", "Coimbatore", "Indore", "Lucknow",
     "Bhopal", "Nagpur", "Thiruvananthapuram", "Trivandrum", "Visakhapatnam", "Vizag",
