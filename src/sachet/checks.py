@@ -8,7 +8,10 @@ from itertools import chain
 from . import domains
 from .models import Finding, Money, Severity, Source
 
-_SCAM = re.compile(r"\b(?:scams?|frauds?|fakes?|beware|cheats?|complaints?)\b", re.IGNORECASE)
+# "Fraudulent transactions" is what a payments company says about its product, not a report about it.
+_SCAM = re.compile(
+    r"\b(?:scam(?:s|mers?|med)?|fraud(?:s|sters?|ulent(?!\s+(?:transaction|payment|charge|claim)s?\b))?|"
+    r"fakes?|beware|cheats?|complaints?)\b", re.IGNORECASE)
 
 # A company's fraud page names the scammers' mail domains as well as its own. Another domain on it is
 # only trusted when a complete sentence has one of the three forms in _own_mail_domains and no other

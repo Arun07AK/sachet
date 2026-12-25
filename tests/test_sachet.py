@@ -241,8 +241,9 @@ def searches(ctx, *results):
     ctx.tools.news_json = lambda query: {"news_results": rows}
 
 
-@pytest.mark.parametrize("word", ["scams", "frauds", "complaints", "cheats", "fakes", "Scam"])
-def test_scam_reports_are_found_when_the_word_is_plural(word):
+@pytest.mark.parametrize("word", ["scams", "frauds", "complaints", "cheats", "fakes", "Scam",
+                                  "scammers", "scammer", "scammed", "fraudulent", "fraudster", "Fraudsters"])
+def test_scam_reports_are_found_in_every_form_of_the_word(word):
     ctx = context()
     ctx.offer.phones = ["+91 98765 43210"]
     searches(ctx, (f"Kavera {word}", "https://voxya.com/kavera", "98765 43210"))
@@ -250,6 +251,14 @@ def test_scam_reports_are_found_when_the_word_is_plural(word):
     assert checks.news(ctx)
     assert checks.contact_trace(ctx)[0].severity == Severity.HIGH
     assert checks.domain_probe(ctx, "kavera-jobs.in")[0].title == "Domain appears in scam reports"
+
+
+@pytest.mark.parametrize("word", ["scamper", "Scampi", "defrauded", "antifraud", "unfaked",
+                                  "stops fraudulent transactions", "blocks fraudulent payments"])
+def test_other_words_are_not_scam_reports(word):
+    ctx = context()
+    searches(ctx, (f"Kavera {word}", "https://voxya.com/kavera", "Review"))
+    assert not checks.scam_reports(ctx)
 
 
 def test_page_listing_scams_does_not_make_a_domain_official():
