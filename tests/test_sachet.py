@@ -98,6 +98,24 @@ def test_gateway_budget_cache_and_redaction(tmp_path, monkeypatch):
         SerpGateway(api_key=None, cache_dir=None).search({"engine": "google", "q": "x"})
 
 
+def test_unwritable_cache_keeps_the_search_result(tmp_path, monkeypatch):
+    class Client:
+        def __init__(self, api_key):
+            pass
+
+        def search(self, params):
+            return {"organic_results": [{"link": "https://example.org/a"}]}
+
+    import serpapi
+
+    monkeypatch.setattr(serpapi, "Client", Client)
+    blocker = tmp_path / "file"
+    blocker.write_text("not a folder")
+    gw = SerpGateway(api_key="x", cache_dir=blocker / "cache")
+    assert gw.search({"engine": "google", "q": "one"})["organic_results"]
+    assert gw.calls[0].ok
+
+
 def test_footprint_and_domain_consistency():
     ctx = context()
     found = checks.footprint(ctx)
