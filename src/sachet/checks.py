@@ -9,10 +9,16 @@ from urllib.parse import urlsplit
 from . import domains
 from .models import Finding, Money, Severity, Source
 
-# "Fraudulent transactions" is what a payments company says about its product, not a report about it.
+# "Fraudulent transactions" is what a payments company says about its product, and "cheating in exams" is
+# what a testing company says about its own. Neither is a report about the company.
+_EXAM = r"(?:(?:an?|the|their|your|online|written|remote|entrance|hiring)\s+){0,3}(?:exam|test|assessment)"
 _SCAM = re.compile(
-    r"\b(?:scam(?:s|mers?|med)?|fraud(?:s|sters?|ulent(?!\s+(?:transaction|payment|charge|claim)s?\b))?|"
-    r"fakes?|beware|cheats?|complaints?)\b", re.IGNORECASE)
+    r"\b(?:scam(?:s|mers?|med|ming)?|"
+    r"fraud(?:s|sters?|ulent(?!\s+(?:transaction|payment|charge|claim)s?\b)|"
+    r"ulently(?!\s+(?:obtained|used|issued)\s+(?:\w+\s+)?(?:card|payment|transaction)s?\b))?|"
+    rf"fakes?|beware|cheats?|complaints?|cheated(?!\s+(?:in|on|during)\s+{_EXAM})|"
+    r"(?<!anti[ -])(?<!\bexam )(?<!\bdetect )(?<!\bdetects )(?<!\bprevent )(?<!\bprevents )"
+    rf"cheating(?![ -](?:detection|prevention|free)|\s+(?:in|on|during)\s+{_EXAM}))\b", re.IGNORECASE)
 
 # A company's fraud page names the scammers' mail domains as well as its own. Another domain on it is
 # only trusted when a complete sentence has one of the three forms in _own_mail_domains and no other

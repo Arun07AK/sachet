@@ -242,7 +242,9 @@ def searches(ctx, *results):
 
 
 @pytest.mark.parametrize("word", ["scams", "frauds", "complaints", "cheats", "fakes", "Scam",
-                                  "scammers", "scammer", "scammed", "fraudulent", "fraudster", "Fraudsters"])
+                                  "scammers", "scammer", "scammed", "fraudulent", "fraudster", "Fraudsters",
+                                  "cheated", "Cheating", "scamming", "fraudulently", "name used fraudulently",
+                                  "cheated in the name of a job", "stop cheating freshers"])
 def test_scam_reports_are_found_in_every_form_of_the_word(word):
     ctx = context()
     ctx.offer.phones = ["+91 98765 43210"]
@@ -254,7 +256,10 @@ def test_scam_reports_are_found_in_every_form_of_the_word(word):
 
 
 @pytest.mark.parametrize("word", ["scamper", "Scampi", "defrauded", "antifraud", "unfaked",
-                                  "stops fraudulent transactions", "blocks fraudulent payments"])
+                                  "stops fraudulent transactions", "blocks fraudulent payments",
+                                  "blocks fraudulently used bank cards", "detects cheating in online exams",
+                                  "anti-cheating tools", "cheating prevention", "makes exam cheating harder",
+                                  "news: students cheated in the entrance exam"])
 def test_other_words_are_not_scam_reports(word):
     ctx = context()
     searches(ctx, (f"Kavera {word}", "https://voxya.com/kavera", "Review"))
