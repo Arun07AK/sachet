@@ -68,7 +68,7 @@ _CORP_SUFFIX = (
 )
 _NAME_WORD = r"[A-Z][A-Za-z0-9&'\-]*"
 COMPANY_PATTERNS = [
-    re.compile(r"(?im)^\s*(?:company|organi[sz]ation|employer|company name)\s*[:\-]\s*(.+?)\s*$"),
+    re.compile(r"(?im)^[^\S\n]*(?:company|organi[sz]ation|employer|company name)\s*[:\-]\s*(.+?)\s*$"),
     re.compile(r"(?:Greetings|Congratulations|Welcome)\s+(?:from|to)\s+(" + _NAME_WORD
                + r"(?:\s+" + _NAME_WORD + r"){0,5})"),
     re.compile(r"\b(" + _NAME_WORD + r"(?:\s+(?:&\s+)?" + _NAME_WORD + r"){0,4}\s+" + _CORP_SUFFIX
@@ -94,7 +94,7 @@ ROLE_TITLE_RE = re.compile(
     r"Representative|Agent))\b"
 )
 ADDRESS_RE = re.compile(
-    r"(?im)^\s*(?:address|office address|venue|reporting (?:at|venue|address)|office|location)"
+    r"(?im)^[^\S\n]*(?:address|office address|venue|reporting (?:at|venue|address)|office|location)"
     r"\s*[:\-]\s*(.{8,160}?)\s*$"
 )
 PIN_LINE_RE = re.compile(r"(?m)^(.{10,160}?\b\d{6}\b.*)$")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,13 @@ def test_extraction_money_phone_company():
 ])
 def test_role_is_not_cut_inside_a_word(text, role):
     assert extract(text).role == role
+
+
+def test_long_blank_gap_is_read_quickly():
+    start = time.monotonic()
+    offer = extract("Hello" + "\n" * 20000 + "Company: Acme\n\n  Address: 5 Lake Road, Pune")
+    assert (offer.company, offer.address) == ("Acme", "5 Lake Road, Pune")
+    assert time.monotonic() - start < 2  # takes about 15 seconds if every blank line rescans the rest
 
 
 def test_domains():
