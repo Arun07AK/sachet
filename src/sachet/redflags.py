@@ -48,7 +48,7 @@ def text_findings(offer: Offer) -> list[Finding]:
                         pay.period == "week" and pay.amount_inr >= 10000) and
                        re.search(r"work.from.home|part.time|data entry", role_text)
                        or pay.monthly_inr is not None and pay.monthly_inr >= 100000 and
-                       re.search(r"intern|fresher|data entry", role_text))
+                       re.search(r"\bintern(?:s|ships?)?\b|fresher|data entry", role_text))
         if unrealistic:
             add(Severity.HIGH, "Offered pay is unusually high", pay.text)
             break

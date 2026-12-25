@@ -78,6 +78,17 @@ def test_redflags():
     assert "Uses a shortened URL" in titles
 
 
+@pytest.mark.parametrize("text, flagged", [
+    ("Senior Engineer in our international team. Salary ₹1,50,000 per month.", False),
+    ("Internal audit lead. Salary ₹1,50,000 per month.", False),
+    ("Summer internship. Stipend ₹1,50,000 per month.", True),
+    ("Hiring interns! Stipend ₹1,50,000 per month.", True),
+])
+def test_high_pay_rule_is_for_interns_not_international(text, flagged):
+    titles = {f.title for f in text_findings(extract(text))}
+    assert ("Offered pay is unusually high" in titles) == flagged
+
+
 def test_gateway_replay_and_urls():
     gw = gateway()
     result = gw.search({"engine": "google", "q": COMPANY})
