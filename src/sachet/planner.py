@@ -75,6 +75,7 @@ class Agent:
                         "job_listing", "news", "domain_probe"}
         replanned = set()
         done = set()
+        unchecked = []
         index = 0
         while index < len(plan):
             name = plan[index]
@@ -116,6 +117,9 @@ class Agent:
                     status, reason = "skipped", "search budget used up"
                 except (RuntimeError, ValueError, OSError) as exc:
                     status, reason = "failed", str(exc)
+            if name in scoring.ESSENTIAL_CHECKS and (
+                    status == "failed" or reason in {"company unknown", "search budget used up"}):
+                unchecked.append(name)
             step = {"name": name, "reason": reason, "status": status,
                     "added_by": "replan" if name in replanned else "plan"}
             ctx.steps.append(step)
@@ -168,16 +172,17 @@ class Agent:
             except BudgetExceeded:
                 pass
         value = scoring.score(ctx.findings)
-        label, human = scoring.verdict(value, ctx.findings)
+        label, human = scoring.verdict(value, ctx.findings, unchecked)
         if label == "likely_scam" and value < 70 and any(
                 f.severity == Severity.CRITICAL for f in ctx.findings):
             value = 70
         report = Report(offer, ctx.findings, value, label, human, ctx.official_domain,
-                        gateway.calls, [], "", "llm" if llm else "rules", gateway.budget)
+                        gateway.calls, [], "", "llm" if llm else "rules", gateway.budget,
+                        unchecked=unchecked)
         report.dropped_llm_findings = dropped
         report.next_steps = scoring.next_steps(report)
         report.summary = scoring.summary_text(report)
-        if llm and hasattr(llm, "summarize"):
+        if llm and hasattr(llm, "summarize") and label != "unverified":
             summary = llm.summarize(report)
             if isinstance(summary, str) and summary.strip():
                 report.summary = summary

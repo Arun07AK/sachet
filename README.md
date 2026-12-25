@@ -183,6 +183,9 @@ src/sachet/
 
 * Sachet is a second opinion, not a guarantee. A clean report does not prove an offer is real;
   always confirm through the employer's official careers page.
+* If the company search, the complaint search or another essential check cannot run (no API key, no
+  network, search budget used up, no company name in the text), the verdict is "Could not be
+  checked", never "Looks genuine". Warnings found in the text still count.
 * Search results change over time and vary by region; small genuine startups can have a thin
   footprint, which Sachet reports as a signal, not a verdict.
 * Entity extraction is rule based by default and can miss unusual formats; the optional LLM step

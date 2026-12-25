@@ -238,6 +238,60 @@ def test_failed_searches_are_stated_in_the_summary(monkeypatch):
     assert "could not run" not in Agent(gateway()).run(Offer("", company=COMPANY)).summary
 
 
+GENUINE = f"Company: {COMPANY}\nRole: Analyst\nCity: Pune\nFrom: hr@kavera-analytics.in"
+NOT_CHECKED = ("unverified", "Could not be checked (verify it yourself)")
+
+
+def test_offer_is_not_called_genuine_when_no_search_ran(monkeypatch):
+    monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
+    monkeypatch.delenv("SERPAPI_KEY", raising=False)
+    no_key = Agent(SerpGateway(cache_dir=None)).run(GENUINE)
+    no_budget = Agent(SerpGateway(api_key="x", cache_dir=None)).run(GENUINE, budget=0)
+    no_company = Agent(gateway()).run("Hello, you are selected. Send your documents.")
+    for report in (no_key, no_budget, no_company):
+        assert (report.verdict, report.verdict_label) == NOT_CHECKED
+        assert "does not mean it is safe" in report.summary
+        assert "No strong warning signs" not in report.summary
+    assert Agent(gateway()).run(GENUINE).verdict == "likely_genuine"
+
+
+@pytest.mark.parametrize("step, verdict", [
+    ("footprint", "unverified"),
+    ("scam_reports", "unverified"),
+    ("contact_trace", "unverified"),
+    ("domain_probe", "unverified"),
+    ("office_maps", "likely_genuine"),
+    ("job_listing", "likely_genuine"),
+    ("news", "likely_genuine"),
+])
+def test_which_failed_checks_stop_an_offer_being_called_genuine(monkeypatch, step, verdict):
+    names = ["footprint", "scam_reports", "contact_trace", "domain_probe", "office_maps",
+             "job_listing", "news"]
+    for name in names:
+        monkeypatch.setattr(checks, name, lambda *args: [])
+
+    def fail(*args):
+        raise OSError("network down")
+
+    monkeypatch.setattr(checks, step, fail)
+    offer = extract(GENUINE + "\nCall 91234 56789\nLink: kavera-jobs.xyz")
+    assert Agent(gateway()).run(offer).verdict == verdict
+
+
+def test_warnings_still_count_when_searches_could_not_run():
+    offer = extract(GENUINE + "\nPay a registration fee of ₹2,000")
+    assert Agent(SerpGateway(api_key="x", cache_dir=None)).run(offer, budget=0).verdict == "likely_scam"
+
+
+def test_llm_summary_cannot_hide_that_the_offer_was_not_checked():
+    class LLM:
+        def summarize(self, report):
+            return "This offer looks fine."
+
+    report = Agent(SerpGateway(api_key="x", cache_dir=None)).run(GENUINE, budget=0, llm=LLM())
+    assert "could not check" in report.summary
+
+
 def test_scoring_and_llm_filter():
     high = Finding("x", Severity.HIGH, "High", "Test")
     critical = Finding("x", Severity.CRITICAL, "Critical", "Test")
