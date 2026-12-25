@@ -270,6 +270,69 @@ def test_page_listing_scams_does_not_make_a_domain_official():
     assert checks.domain_consistency(ctx)[0].severity == Severity.CRITICAL
 
 
+CONTACTS = [("98765 43210", {"phones": ["+91 98765 43210"]}),
+            ("kavera.hr@gmail.com", {"emails": ["kavera.hr@gmail.com"]})]
+
+
+def contact_findings(shown, fields, *pages):
+    """Trace a contact that search finds on these (title, path or link, snippet) pages."""
+    ctx = context(Offer("", company=COMPANY, **fields))
+    ctx.official_domain = "kavera-analytics.in"
+    searches(ctx, *((title, "https://kavera-analytics.in" + link if link.startswith("/") else link,
+                     snippet.format(c=shown)) for title, link, snippet in pages))
+    return [(f.severity, f.title) for f in checks.contact_trace(ctx)]
+
+
+@pytest.mark.parametrize("shown, fields", CONTACTS, ids=["phone", "free mail"])
+@pytest.mark.parametrize("title, path, snippet", [
+    ("Kavera notice", "/notice", "Do not answer calls or mails from {c}."),
+    ("Kavera notice", "/notice", "{c} is not ours."),
+    ("Kavera notice", "/notice", "We have no link to {c}. Please ignore it."),
+    ("Kavera notice", "/notice", "Candidates were contacted from {c} in our name."),
+    ("Kavera notice", "/notice", "They say: Our official HR contact is {c}."),
+    ("Kavera notice", "/notice", "Do not believe that ... Our official HR contact is {c}."),
+    ("Kavera notice", "/notice", "Our official HR contact is {c} ... is what they write."),
+    ("Kavera notice", "/notice", "People are misled. Our official HR contact is {c}."),
+    ("Kavera notice", "/notice", "Contact: {c}"),
+    ("Kavera notice", "/notice", "Home. Careers. Investors."),
+    ("Contact us | Kavera Analytics", "/contact-us", "Phone: 020 2545 1000. Home. Careers."),
+    ("Contact us | Kavera Analytics", "/contact-us", "Blocked by us. Contact: {c}"),
+    ("Contact us | Kavera Analytics", "/contact-us", "Candidates were contacted from {c} in our name."),
+    ("Contact us | Kavera Analytics", "/contact-us", "Phone: 1{c}5, Email: x{c}"),
+    ("Contact us | Kavera Analytics", "/contact-us", "Unofficial contact: {c}"),
+    ("Contact us | Kavera Analytics", "/contact-us", "contact: {c}. Home. Careers."),
+    ("Contact us | Kavera Analytics", "/contact-us", "Contact: {c} ... is used by other people."),
+    ("Contact us | Kavera Analytics", "/contact-us", "Email: hr@kavera-analytics.in.Other people's contact: {c}"),
+])
+def test_contact_gets_no_good_mark_when_the_page_does_not_vouch_for_it(shown, fields, title, path, snippet):
+    assert contact_findings(shown, fields, (title, path, snippet)) == []
+
+
+@pytest.mark.parametrize("shown, fields", CONTACTS, ids=["phone", "free mail"])
+@pytest.mark.parametrize("title, path, snippet", [
+    ("Contact us | Kavera Analytics", "/reach", "Head office, Pune 411001. Contact: {c}. Open 9 to 6."),
+    ("Kavera Analytics - Contact Us", "/reach", "Contact HR: {c}"),
+    ("Kavera Analytics", "/contact", "Contact us at {c}"),
+    ("Kavera Analytics careers", "/careers", "We are hiring. Our official HR contact is {c}."),
+])
+def test_contact_the_company_lists_gets_a_good_mark(shown, fields, title, path, snippet):
+    assert contact_findings(shown, fields, (title, path, snippet)) == [
+        (Severity.POSITIVE, "Contact appears on the company website")]
+
+
+@pytest.mark.parametrize("shown", ["9876543210", "+91 98765 43210", "+91-98765-43210", "(+91) 9876543210", "09876543210"])
+def test_listed_phone_is_recognised_however_it_is_written(shown):
+    assert contact_findings(shown, CONTACTS[0][1], ("Contact Kavera", "/contact", "Phone No.: {c}")) == [
+        (Severity.POSITIVE, "Contact appears on the company website")]
+
+
+def test_scam_report_elsewhere_removes_the_good_mark():
+    listed = ("Contact us | Kavera Analytics", "/contact-us", "Contact: {c}")
+    report = ("Scam call", "https://voxya.com/x", "Paid a deposit to {c}")
+    assert contact_findings(*CONTACTS[0], listed, report) == []
+    assert contact_findings(*CONTACTS[0], report, listed)[0][0] == Severity.HIGH
+
+
 def recruiter_domain_after_reading(snippet, title="Kavera recruitment fraud alert"):
     """Check an offer from kavera-hiring.in after the company's own page said this."""
     ctx = context(Offer("", company=COMPANY, emails=["hr@kavera-hiring.in"]))

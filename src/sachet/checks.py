@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from itertools import chain
+from urllib.parse import urlsplit
 
 from . import domains
 from .models import Finding, Money, Severity, Source
@@ -169,6 +170,46 @@ def news(ctx):
                     hits[0].get("snippet", ""), list(chain.from_iterable(_source(i, "google_news") for i in hits[:4])))]
 
 
+# A page can name a contact to warn about it. It only counts as the company's own when it is listed on
+# the contact page or called official in a complete sentence, and nothing else shown there raises a doubt.
+_DOUBT = re.compile(
+    r"\b(?:no|not|never|cannot|nobody|none|without|wrong|false\w*|bogus|hoax\w*|stop\w*|avoid\w*|ignor\w*|"
+    r"block\w*|report\w*|warn\w*|alert\w*|caution\w*|careful|vigilan\w*|suspicious|suspect\w*|unauthori[sz]ed|"
+    r"unknown|unofficial|unrelated|previous\w*|stranger\w*|impersonat\w*|impost\w*|pretend\w*|pos(?:e|es|ed|ing)|claim\w*|"
+    r"mis(?:us|lead|led|rep)\w*|abus\w*|dece[ip]\w*|phish\w*|spam\w*|spoof\w*|illegal\w*|police|cyber\w*|"
+    r"victim\w*|trick\w*|dup(?:e|ed|es|ing)|say|says|said|told|wrote|receiv\w*|former\w*)\b|"
+    r"n[’']t\b|[\u0900-\u0dff]", re.IGNORECASE)
+_LABEL = (r"(?:(?:contact|call|phone|reach|whatsapp|e-?mail|write to|mail)(?: (?:us|hr))?(?: (?:at|on))?|"
+          r"(?:(?:hr|office|contact|phone|mobile|whatsapp|e-?mail) )?(?:hr|contact|phone|mobile|mob|tel|telephone|"
+          r"helpline|e-?mail|number|address|id))\.? ?[:–-]? ?")
+# <1> stands for the contact in question and <2> for any other one. A small first letter means that the
+# start of the sentence was cut off.
+_LISTED = re.compile(rf"(?:^|(?<!\.)[.!?;|·•] ?)(?-i:(?=[A-Z])){_LABEL}(?:<2>[ ,/|;·•&]{{1,3}}(?:{_LABEL})?)*"
+                     rf"<1> ?(?:$|\.(?!\.)|[;|·•]|[,/&]? ?(?:{_LABEL})?<2>)", re.IGNORECASE)
+_OFFICIAL = re.compile(
+    r"(?:^|(?<!\.)\. )Our (?:only )?official (?:(?:HR|recruitment|hiring|careers?) )?"
+    r"(?:contact|phone|mobile|WhatsApp|e-?mail)(?: (?:number|address|id))? is <1>\.(?!\.)")
+
+
+def _company_lists(item, contact, digits):
+    """Whether a page on the official site gives this contact as the company's own."""
+    text = " ".join(re.sub("[<>]", " ", item.get("snippet", "")).split())
+    text = re.sub(r"\bno(?=\.? ?[:–-]? ?[\d+(])\.?", "number", text, flags=re.IGNORECASE)
+    title, url = item.get("title", ""), urlsplit(item.get("link", ""))
+    shown = f"{title} {text} {re.sub('[-_/]', ' ', url.path)}"
+    if _DOUBT.search(shown) or _SCAM.search(shown):
+        return False
+    if "@" in contact:
+        text = re.sub(rf"(?<![\w.+-]){re.escape(contact)}(?![\w-]|\.\w)", "<1>", text, flags=re.IGNORECASE)
+    else:
+        number = "[ -]?".join(digits)
+        text = re.sub(rf"(?<![\w+-])(?<!\d )(?:\(?\+?91\)?[ -]?|0)?{number}(?![\w-]| ?\d)", "<1>", text)
+    text = re.sub(rf"(?<![\w.+-]){_ADDRESS}|(?<!\w)\+?\(?\d[\d ()-]{{6,15}}\d(?!\w)", "<2>", text)
+    on_contact_page = (re.search(r"/contact(?:[-_]?us)?(?:\.\w+)?/?$", url.path, re.IGNORECASE)
+                       or re.search(r"(?:^|[|–—-] )contact(?: us)?(?:$| [|–—-])", title, re.IGNORECASE))
+    return bool(_OFFICIAL.search(text) or (on_contact_page and _LISTED.search(text)))
+
+
 def contact_trace(ctx):
     contacts = ctx.offer.phones[:1] + [e for e in ctx.offer.emails if domains.is_free_mail(e.split("@")[-1])][:1]
     findings = []
@@ -179,17 +220,22 @@ def contact_trace(ctx):
         query = (f'"{digits[:5]} {digits[5:]}" OR "{digits}"'
                  if len(digits) == 10 else f'"{contact}"')
         data = ctx.tools.web_json(query)
+        listed = None
         for item in _items(data, "organic_results"):
             text = item.get("title", "") + " " + item.get("snippet", "")
             if _SCAM.search(text):
-                findings.append(Finding("contact_trace", Severity.HIGH,
-                                        "This contact appears in scam reports", contact, _source(item)))
+                if not listed:
+                    findings.append(Finding("contact_trace", Severity.HIGH,
+                                            "This contact appears in scam reports", contact, _source(item)))
+                listed = None
                 break
-            if (ctx.official_domain and domains.registrable(item.get("link", "")) == ctx.official_domain
-                    and _mentions(item, ctx.offer.company)):
-                findings.append(Finding("contact_trace", Severity.POSITIVE,
-                                        "Contact appears on the company website", contact, _source(item)))
-                break
+            if (not listed and ctx.official_domain
+                    and domains.registrable(item.get("link", "")) == ctx.official_domain
+                    and _mentions(item, ctx.offer.company) and _company_lists(item, contact, digits)):
+                listed = item
+        if listed:
+            findings.append(Finding("contact_trace", Severity.POSITIVE,
+                                    "Contact appears on the company website", contact, _source(listed)))
     return findings
 
 
