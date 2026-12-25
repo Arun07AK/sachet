@@ -229,6 +229,15 @@ def test_planner_budget_skips():
                for s in agent.last_investigation.steps)
 
 
+def test_failed_searches_are_stated_in_the_summary(monkeypatch):
+    monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
+    monkeypatch.delenv("SERPAPI_KEY", raising=False)
+    gw = SerpGateway(api_key=None, cache_dir=None)
+    report = Agent(gw).run("Company: Kavera Analytics Pvt Ltd")
+    assert "3 of 3 web searches could not run" in report.summary
+    assert "could not run" not in Agent(gateway()).run(Offer("", company=COMPANY)).summary
+
+
 def test_scoring_and_llm_filter():
     high = Finding("x", Severity.HIGH, "High", "Test")
     critical = Finding("x", Severity.CRITICAL, "Critical", "Test")

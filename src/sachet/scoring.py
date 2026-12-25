@@ -31,8 +31,11 @@ def next_steps(report):
 
 def summary_text(report):
     key = [f for f in report.findings if f.severity in {Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM}]
+    failed = sum(not call.ok for call in report.calls)
+    note = (f" {failed} of {len(report.calls)} web searches could not run, so this result is incomplete."
+            if failed else "")
     if key:
         return f"This offer has a {report.score}/100 risk score. Key concerns: " + "; ".join(
-            f.title.lower() for f in key[:2]) + ". Verify independently before sharing money or documents."
+            f.title.lower() for f in key[:2]) + ". Verify independently before sharing money or documents." + note
     return (f"This offer has a {report.score}/100 risk score. No strong warning signs were found. "
-            "Verify the role with the company before sharing documents.")
+            "Verify the role with the company before sharing documents." + note)
