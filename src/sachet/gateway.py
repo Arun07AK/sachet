@@ -119,7 +119,10 @@ class SerpGateway:
                 self._used += 1
                 response = self._sanitize(dict(serpapi.Client(api_key=self.api_key).search(clean)))
                 if self.cache_dir:
-                    self._record(self.cache_dir, filename, clean, response)
+                    try:
+                        self._record(self.cache_dir, filename, clean, response)
+                    except OSError:
+                        pass  # The search is already paid for; use it even if it cannot be cached.
                 if self.record_dir:
                     self._record(self.record_dir, filename, clean, response)
             self._urls(response)

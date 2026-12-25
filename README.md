@@ -63,10 +63,10 @@ Jobs.
 
 | Check | SerpApi engine | Why it matters |
 |---|---|---|
-| Company footprint | Google Search (`web_search`) | Knowledge graph, official website, registry mirrors (MCA records), and the company's own recruitment fraud advisory, which often names its real mail domain |
+| Company footprint | Google Search (`web_search`) | Knowledge graph, official website, registry mirrors (MCA records), and the company's own recruitment fraud advisory. A mail domain named there is trusted only when the page clearly calls it genuine, because advisories also list the scammers' addresses |
 | Domain consistency | uses the footprint result | Flags recruiter domains that imitate the official domain (`infosys-hrdesk.in` vs `infosys.com`) |
 | Complaints | Google Search | Consumer complaint sites, Reddit, Quora threads that name the company |
-| Contact trace | Google Search | Whether the recruiter's phone number or free-mail address appears in scam reports |
+| Contact trace | Google Search | Whether the recruiter's phone number or free-mail address appears in scam reports, or is given by the company itself as its own. A page that only mentions it does not count, because companies also publish contacts to warn about them |
 | Suspicious domain probe | Google Search | Re-planned step: does the recruiter's domain have any independent presence |
 | Office check | Google Maps (`maps_search`) | Is there a real listing for the company in the stated city, with rating and reviews |
 | Role check | Google Jobs | Is the role publicly listed, and is the offered pay far above listed salaries |
@@ -183,6 +183,9 @@ src/sachet/
 
 * Sachet is a second opinion, not a guarantee. A clean report does not prove an offer is real;
   always confirm through the employer's official careers page.
+* If the company search, the complaint search or another essential check cannot run (no API key, no
+  network, search budget used up, no company name in the text), the verdict is "Could not be
+  checked", never "Looks genuine". Warnings found in the text still count.
 * Search results change over time and vary by region; small genuine startups can have a thin
   footprint, which Sachet reports as a signal, not a verdict.
 * Entity extraction is rule based by default and can miss unusual formats; the optional LLM step

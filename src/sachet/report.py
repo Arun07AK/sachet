@@ -8,7 +8,8 @@ _ORDER = list(Severity)
 
 
 def to_markdown(report) -> str:
-    lines = [f"# {report.verdict_label} ({report.score}/100)", "", report.summary, ""]
+    score = "" if report.verdict == "unverified" else f" ({report.score}/100)"
+    lines = [f"# {report.verdict_label}{score}", "", report.summary, ""]
     for severity in _ORDER:
         findings = [f for f in report.findings if f.severity == severity]
         if not findings:
@@ -28,8 +29,10 @@ def to_markdown(report) -> str:
 
 
 def to_terminal(report, color=True) -> str:
-    hue = "\033[31m" if report.score >= 60 else "\033[33m" if report.score >= 30 else "\033[32m"
-    title = f"{report.verdict_label}  {report.score}/100"
+    unverified = report.verdict == "unverified"
+    hue = ("\033[31m" if report.score >= 60 else
+           "\033[33m" if report.score >= 30 or unverified else "\033[32m")
+    title = report.verdict_label if unverified else f"{report.verdict_label}  {report.score}/100"
     if color:
         title = f"{hue}{title}\033[0m"
     lines = [title, report.summary]

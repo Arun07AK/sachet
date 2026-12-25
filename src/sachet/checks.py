@@ -4,11 +4,64 @@ from __future__ import annotations
 
 import re
 from itertools import chain
+from urllib.parse import urlsplit
 
 from . import domains
-from .models import Finding, Severity, Source
+from .models import Finding, Money, Severity, Source
 
-_SCAM = re.compile(r"\b(?:scam|fraud|fake|beware|cheat|complaint)\b", re.IGNORECASE)
+# "Fraudulent transactions" is what a payments company says about its product, and "cheating in exams" is
+# what a testing company says about its own. Neither is a report about the company.
+_EXAM = r"(?:(?:an?|the|their|your|online|written|remote|entrance|hiring)\s+){0,3}(?:exam|test|assessment)"
+_SCAM = re.compile(
+    r"\b(?:scam(?:s|mers?|med|ming)?|"
+    r"fraud(?:s|sters?|ulent(?!\s+(?:transaction|payment|charge|claim)s?\b)|"
+    r"ulently(?!\s+(?:obtained|used|issued)\s+(?:\w+\s+)?(?:card|payment|transaction)s?\b))?|"
+    rf"fakes?|beware|cheats?|complaints?|cheated(?!\s+(?:in|on|during)\s+{_EXAM})|"
+    r"(?<!anti[ -])(?<!\bexam )(?<!\bdetect )(?<!\bdetects )(?<!\bprevent )(?<!\bprevents )"
+    rf"cheating(?![ -](?:detection|prevention|free)|\s+(?:in|on|during)\s+{_EXAM}))\b", re.IGNORECASE)
+
+# A company's fraud page names the scammers' mail domains as well as its own. Another domain on it is
+# only trusted when a complete sentence has one of the three forms in _own_mail_domains and no other
+# word. "Not", "fraudsters say", a quote, a colon or a cut-off sentence all mean no trust.
+_ADDRESS = r"[\w.+-]*@[a-z0-9.-]+\.[a-z]{2,}"
+_ADDRESSES = re.compile(
+    rf"{_ADDRESS}(?:\s*(?:[,/]|\bor\b|\band\b)\s*(?:(?:or|and)\s+)?{_ADDRESS})*", re.IGNORECASE)
+_REAL = "(?:official|genuine|authentic|legitimate)"
+_ONLY = "(?:only|always|exclusively|solely)"
+
+
+def _own_mail_domains(text, official):
+    """Mail domains that a page on the official site clearly calls the company's own."""
+    named = []
+
+    def number(match):
+        named.append(re.findall(r"@([a-z0-9.-]+)", match.group(0).lower()))
+        return f"\0{len(named) - 1}\0"
+
+    text = _ADDRESSES.sub(number, " ".join(text.replace("\0", " ").split()))
+    brand = "[ -]?".join(domains.label(official).replace("-", ""))
+    kind = rf"(?:{brand}|hr|job|recruitment|employment|internship|interview|company|corporate|e-?mail|mail|offer)"
+    mail = (rf"(?:{kind} )*(?:e-?mails?|mails?|messages?|communications?|offers?|letters?|invitations?|"
+            r"recruiters?|domains?|address(?:es)?|ids?)")
+    mails = rf"{mail}(?:(?:,|,? and|,? or) {mail})*"
+    address = r"\0(\d+)\0"
+    forms = (
+        # "All genuine offers come only from @x.in", "Our official email is hr@x.in"
+        (rf"(?:(?:all|any|only|the|our) )*(?:{brand} )?(?:{_REAL}|our(?=.* {_ONLY} )) {mails} "
+         rf"(?:(?:is|are|will be)(?: {_ONLY})?(?: sent| issued)?|(?:will )?(?:come|end)s?)(?: {_ONLY})?"
+         rf"(?: (?:from|with|in|via|by|at))?(?: (?:the|our|{_REAL}|{mail}))* {address}(?: only)?"),
+        # "Only emails from @x.in are genuine"
+        rf"(?:(?:all|any|only|the|our) )*{mails} (?:from|with|ending (?:with|in)) {address} are (?:the only )?{_REAL}",
+        # "Report fake offers to help@x.in"
+        rf"(?:(?:please|kindly) )?report (?:any |all |such )*(?:fake|fraudulent|suspicious|scam|fraud)(?: {mails})? to {address}",
+    )
+    found = {domain for group in named for domain in group if domain == official}
+    for sentence in re.split(r"(?:(?<=[a-z]{4}[.!])|(?<=\0[.!])) (?=[A-Z])", text):
+        for form in forms:
+            match = re.fullmatch(form + "[.!]?", sentence.lower())
+            if match and sentence[0].isupper():  # a small letter means that the start was cut off
+                found.update(named[int(match.group(1))])
+    return found
 
 
 def _items(data, *keys):
@@ -65,8 +118,7 @@ def footprint(ctx):
             findings.append(Finding("footprint", Severity.INFO,
                                     "The company publishes a recruitment fraud advisory",
                                     item.get("snippet", ""), _source(item)))
-            ctx.advisory_domains.update(re.findall(r"@([a-z0-9.-]+\.[a-z]{2,})",
-                                                    item.get("snippet", "").lower()))
+            ctx.advisory_domains |= _own_mail_domains(item.get("snippet", ""), ctx.official_domain)
     return findings
 
 
@@ -124,6 +176,46 @@ def news(ctx):
                     hits[0].get("snippet", ""), list(chain.from_iterable(_source(i, "google_news") for i in hits[:4])))]
 
 
+# A page can name a contact to warn about it. It only counts as the company's own when it is listed on
+# the contact page or called official in a complete sentence, and nothing else shown there raises a doubt.
+_DOUBT = re.compile(
+    r"\b(?:no|not|never|cannot|nobody|none|without|wrong|false\w*|bogus|hoax\w*|stop\w*|avoid\w*|ignor\w*|"
+    r"block\w*|report\w*|warn\w*|alert\w*|caution\w*|careful|vigilan\w*|suspicious|suspect\w*|unauthori[sz]ed|"
+    r"unknown|unofficial|unrelated|previous\w*|stranger\w*|impersonat\w*|impost\w*|pretend\w*|pos(?:e|es|ed|ing)|claim\w*|"
+    r"mis(?:us|lead|led|rep)\w*|abus\w*|dece[ip]\w*|phish\w*|spam\w*|spoof\w*|illegal\w*|police|cyber\w*|"
+    r"victim\w*|trick\w*|dup(?:e|ed|es|ing)|say|says|said|told|wrote|receiv\w*|former\w*)\b|"
+    r"n[’']t\b|[\u0900-\u0dff]", re.IGNORECASE)
+_LABEL = (r"(?:(?:contact|call|phone|reach|whatsapp|e-?mail|write to|mail)(?: (?:us|hr))?(?: (?:at|on))?|"
+          r"(?:(?:hr|office|contact|phone|mobile|whatsapp|e-?mail) )?(?:hr|contact|phone|mobile|mob|tel|telephone|"
+          r"helpline|e-?mail|number|address|id))\.? ?[:–-]? ?")
+# <1> stands for the contact in question and <2> for any other one. A small first letter means that the
+# start of the sentence was cut off.
+_LISTED = re.compile(rf"(?:^|(?<!\.)[.!?;|·•] ?)(?-i:(?=[A-Z])){_LABEL}(?:<2>[ ,/|;·•&]{{1,3}}(?:{_LABEL})?)*"
+                     rf"<1> ?(?:$|\.(?!\.)|[;|·•]|[,/&]? ?(?:{_LABEL})?<2>)", re.IGNORECASE)
+_OFFICIAL = re.compile(
+    r"(?:^|(?<!\.)\. )Our (?:only )?official (?:(?:HR|recruitment|hiring|careers?) )?"
+    r"(?:contact|phone|mobile|WhatsApp|e-?mail)(?: (?:number|address|id))? is <1>\.(?!\.)")
+
+
+def _company_lists(item, contact, digits):
+    """Whether a page on the official site gives this contact as the company's own."""
+    text = " ".join(re.sub("[<>]", " ", item.get("snippet", "")).split())
+    text = re.sub(r"\bno(?=\.? ?[:–-]? ?[\d+(])\.?", "number", text, flags=re.IGNORECASE)
+    title, url = item.get("title", ""), urlsplit(item.get("link", ""))
+    shown = f"{title} {text} {re.sub('[-_/]', ' ', url.path)}"
+    if _DOUBT.search(shown) or _SCAM.search(shown):
+        return False
+    if "@" in contact:
+        text = re.sub(rf"(?<![\w.+-]){re.escape(contact)}(?![\w-]|\.\w)", "<1>", text, flags=re.IGNORECASE)
+    else:
+        number = "[ -]?".join(digits)
+        text = re.sub(rf"(?<![\w+-])(?<!\d )(?:\(?\+?91\)?[ -]?|0)?{number}(?![\w-]| ?\d)", "<1>", text)
+    text = re.sub(rf"(?<![\w.+-]){_ADDRESS}|(?<!\w)\+?\(?\d[\d ()-]{{6,15}}\d(?!\w)", "<2>", text)
+    on_contact_page = (re.search(r"/contact(?:[-_]?us)?(?:\.\w+)?/?$", url.path, re.IGNORECASE)
+                       or re.search(r"(?:^|[|–—-] )contact(?: us)?(?:$| [|–—-])", title, re.IGNORECASE))
+    return bool(_OFFICIAL.search(text) or (on_contact_page and _LISTED.search(text)))
+
+
 def contact_trace(ctx):
     contacts = ctx.offer.phones[:1] + [e for e in ctx.offer.emails if domains.is_free_mail(e.split("@")[-1])][:1]
     findings = []
@@ -134,17 +226,22 @@ def contact_trace(ctx):
         query = (f'"{digits[:5]} {digits[5:]}" OR "{digits}"'
                  if len(digits) == 10 else f'"{contact}"')
         data = ctx.tools.web_json(query)
+        listed = None
         for item in _items(data, "organic_results"):
             text = item.get("title", "") + " " + item.get("snippet", "")
             if _SCAM.search(text):
-                findings.append(Finding("contact_trace", Severity.HIGH,
-                                        "This contact appears in scam reports", contact, _source(item)))
+                if not listed:
+                    findings.append(Finding("contact_trace", Severity.HIGH,
+                                            "This contact appears in scam reports", contact, _source(item)))
+                listed = None
                 break
-            if (ctx.official_domain and domains.registrable(item.get("link", "")) == ctx.official_domain
-                    and _mentions(item, ctx.offer.company)):
-                findings.append(Finding("contact_trace", Severity.POSITIVE,
-                                        "Contact appears on the company website", contact, _source(item)))
-                break
+            if (not listed and ctx.official_domain
+                    and domains.registrable(item.get("link", "")) == ctx.official_domain
+                    and _mentions(item, ctx.offer.company) and _company_lists(item, contact, digits)):
+                listed = item
+        if listed:
+            findings.append(Finding("contact_trace", Severity.POSITIVE,
+                                    "Contact appears on the company website", contact, _source(listed)))
     return findings
 
 
@@ -162,23 +259,20 @@ def office_maps(ctx):
     return []
 
 
+_SALARY = re.compile(r"(\d+(?:\.\d+)?)\s*(k|l|lpa|lakhs?|lacs?)?\b")
+
+
 def _salary_max(text):
-    numbers = re.findall(r"\d+(?:\.\d+)?", text.replace(",", ""))
-    if not numbers:
+    """Highest figure in a listing's salary text, as rupees per month."""
+    low = text.lower().replace(",", "")
+    found = _SALARY.findall(low)
+    if not found:
         return None
-    amount = max(float(n) for n in numbers)
-    low = text.lower()
-    if "lpa" in low or "lakh" in low:
-        return amount * 100000 / 12
-    if "k" in low:
-        amount *= 1000
-    if "year" in low or "annum" in low:
-        amount /= 12
-    elif "week" in low:
-        amount *= 4.33
-    elif "day" in low:
-        amount *= 26
-    return amount
+    amount = max(float(number) * (1000 if unit == "k" else 100000 if unit else 1) for number, unit in found)
+    period = next((p for p in ("month", "year", "week", "day", "hour") if p in low), None)
+    if period is None:  # Pay quoted in lakhs is yearly unless it says otherwise.
+        period = "year" if "annum" in low or any(unit.startswith("l") for _, unit in found) else "month"
+    return Money(text, amount, period).monthly_inr
 
 
 def job_listing(ctx):

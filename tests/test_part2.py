@@ -119,6 +119,14 @@ def test_report_renderers():
     assert "\033[" in to_terminal(report)
 
 
+def test_unchecked_offer_is_shown_without_a_low_score_in_green():
+    report = Agent(SerpGateway(api_key="x", cache_dir=None)).run(f"Company: {COMPANY}", budget=0)
+    assert to_markdown(report).startswith("# Could not be checked (verify it yourself)\n")
+    terminal = to_terminal(report)
+    assert terminal.startswith("\033[33mCould not be checked (verify it yourself)\033[0m\n")
+    assert "/100" not in terminal
+
+
 def test_cli_replay_json(capsys):
     import io
 

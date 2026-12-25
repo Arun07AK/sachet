@@ -3,13 +3,14 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'
 const safeUrl = url => { try { const u = new URL(url); return ['http:', 'https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
 function addTimeline(html) { const box = $('timeline'); if (box.querySelector('.muted')) box.innerHTML = ''; box.insertAdjacentHTML('beforeend', `<div class="event">${html}</div>`); box.scrollTop = box.scrollHeight; }
 function renderReport(r) {
-  const color = r.score >= 60 ? 'red' : r.score >= 30 ? 'amber' : 'green';
+  const unverified = r.verdict === 'unverified';
+  const color = unverified ? 'grey' : r.score >= 60 ? 'red' : r.score >= 30 ? 'amber' : 'green';
   const order = {critical: 0, high: 1, medium: 2, low: 3, info: 4, positive: 5};
   const sorted = [...r.findings].sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
   const live = r.calls.filter(c => c.ok && !c.cached).length, cached = r.calls.filter(c => c.ok && c.cached).length;
   const findings = sorted.map(f => `<div class="finding"><span class="severity ${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span><strong> ${escapeHtml(f.title)}</strong>${f.origin === 'llm' ? ' <span class="severity info">agent follow-up</span>' : ''}<p>${escapeHtml(f.detail)}</p>${f.sources.map(s => { const url = safeUrl(s.url); return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url)} ↗</a>` : ''; }).join('')}</div>`).join('');
   $('verdict').className = `card verdict-card ${color}`;
-  $('verdict').innerHTML = `<div class="eyebrow">VERDICT</div><div class="score"><div class="gauge" style="--score:${Number(r.score)}%"><span>${Number(r.score)}</span></div><div><h2>${escapeHtml(r.verdict_label)}</h2><p class="muted">Risk score out of 100</p></div></div><p>${escapeHtml(r.summary)}</p><p class="muted">SerpApi searches: ${live} live, ${cached} from cache. Every link below came from those results.</p><h3>Findings</h3>${findings || '<p class="muted">No findings.</p>'}`;
+  $('verdict').innerHTML = `<div class="eyebrow">VERDICT</div><div class="score"><div class="gauge" style="--score:${unverified ? 0 : Number(r.score)}%"><span>${unverified ? '?' : Number(r.score)}</span></div><div><h2>${escapeHtml(r.verdict_label)}</h2><p class="muted">${unverified ? 'Risk score not available' : 'Risk score out of 100'}</p></div></div><p>${escapeHtml(r.summary)}</p><p class="muted">SerpApi searches: ${live} live, ${cached} from cache. Every link below came from those results.</p><h3>Findings</h3>${findings || '<p class="muted">No findings.</p>'}`;
   $('verdict').hidden = false;
   const o = r.offer;
   const fields = [['Company',o.company],['Role',o.role],['City',o.city],['Address',o.address],['Emails',o.emails.join(', ')],['Phones',o.phones.join(', ')],['Links',o.urls.join(', ')],['Pay offered',o.pay.map(m => m.text + ' / ' + m.period).join(', ')],['Fees demanded',o.fees.map(m => m.text).join(', ')],['Official domain',r.official_domain]];

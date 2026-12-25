@@ -19,7 +19,9 @@ URL_RE = re.compile(
 )
 PHONE_RE = re.compile(r"(?<![\d+])(?:\+?91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}(?!\d)")
 
-_AMOUNT = r"(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)"
+# A plain number is only read from its first digit, and no amount has 20 comma groups. Without these
+# two limits every digit of a long run reads the rest of the run again.
+_AMOUNT = r"(\d{1,3}(?:,\d{2,3}){1,20}|(?<!\d)\d+(?:\.\d+)?)"
 _UNIT = r"\s*(k|thousand|lakhs?|lacs?|l|lpa|crores?|cr)?\b"
 MONEY_RE = re.compile(
     r"(?:₹|\brs\.?|\binr\b|\brupees\b)\s*" + _AMOUNT + _UNIT
@@ -53,7 +55,7 @@ PAY_WORDS = re.compile(
 )
 
 CITIES = [
-    "Bengaluru", "Bangalore", "Mumbai", "New Delhi", "Delhi", "Noida", "Greater Noida",
+    "Bengaluru", "Bangalore", "Mumbai", "New Delhi", "Delhi", "Greater Noida", "Noida",
     "Gurugram", "Gurgaon", "Hyderabad", "Chennai", "Pune", "Kolkata", "Ahmedabad", "Jaipur",
     "Chandigarh", "Mohali", "Patiala", "Kochi", "Cochin", "Coimbatore", "Indore", "Lucknow",
     "Bhopal", "Nagpur", "Thiruvananthapuram", "Trivandrum", "Visakhapatnam", "Vizag",
@@ -68,7 +70,7 @@ _CORP_SUFFIX = (
 )
 _NAME_WORD = r"[A-Z][A-Za-z0-9&'\-]*"
 COMPANY_PATTERNS = [
-    re.compile(r"(?im)^\s*(?:company|organi[sz]ation|employer|company name)\s*[:\-]\s*(.+?)\s*$"),
+    re.compile(r"(?im)^[^\S\n]*(?:company|organi[sz]ation|employer|company name)\s*[:\-]\s*(.+?)\s*$"),
     re.compile(r"(?:Greetings|Congratulations|Welcome)\s+(?:from|to)\s+(" + _NAME_WORD
                + r"(?:\s+" + _NAME_WORD + r"){0,5})"),
     re.compile(r"\b(" + _NAME_WORD + r"(?:\s+(?:&\s+)?" + _NAME_WORD + r"){0,4}\s+" + _CORP_SUFFIX
@@ -85,7 +87,7 @@ _COMPANY_STOP = {
 
 ROLE_RE = re.compile(
     r"(?:position|role|post|profile|designation|job title|opening)\s*(?:of|:|\-|as|for)\s*"
-    r"(?:an?\s+|the\s+)?([A-Za-z][A-Za-z /&+\-]{2,50}?)(?=\s*(?:[.,;\n(]|with|at|in|on|for|$))",
+    r"(?:an?\s+|the\s+)?([A-Za-z][A-Za-z /&+\-]{2,50}?)(?=\s*(?:[.,;\n(]|$)|\s+(?:with|at|in|on|for)\b)",
     re.IGNORECASE,
 )
 ROLE_TITLE_RE = re.compile(
@@ -94,7 +96,7 @@ ROLE_TITLE_RE = re.compile(
     r"Representative|Agent))\b"
 )
 ADDRESS_RE = re.compile(
-    r"(?im)^\s*(?:address|office address|venue|reporting (?:at|venue|address)|office|location)"
+    r"(?im)^[^\S\n]*(?:address|office address|venue|reporting (?:at|venue|address)|office|location)"
     r"\s*[:\-]\s*(.{8,160}?)\s*$"
 )
 PIN_LINE_RE = re.compile(r"(?m)^(.{10,160}?\b\d{6}\b.*)$")

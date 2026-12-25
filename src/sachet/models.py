@@ -120,6 +120,7 @@ class Report:
     mode: str = "rules"
     budget: int = 0
     dropped_llm_findings: int = 0
+    unchecked: list[str] = field(default_factory=list)  # essential checks that did not run
 
     def to_dict(self) -> dict[str, Any]:
         return {
