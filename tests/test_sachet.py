@@ -17,6 +17,7 @@ from sachet.tools import build_tools
 
 FIXTURES = Path(__file__).parent / "fixtures" / "synthetic"
 COMPANY = "Kavera Analytics Pvt Ltd"
+SECRET = "Requests secret payment credentials"
 
 
 def gateway():
@@ -87,6 +88,53 @@ def test_redflags():
 def test_high_pay_rule_is_for_interns_not_international(text, flagged):
     titles = {f.title for f in text_findings(extract(text))}
     assert ("Offered pay is unusually high" in titles) == flagged
+
+
+@pytest.mark.parametrize("text", [
+    "Infosys never asks for OTP.",
+    "Infosys never asks for OTP",
+    "Please note that Kavera Analytics will never ask you for your OTP, UPI PIN or CVV.",
+    "We do not ask candidates to share an OTP or bank details over phone.",
+    "Our HR team won't ask for money, bank details or OTP at any stage.",
+    "Do not share your OTP with anyone.",
+    "Dear candidate, please never share your OTP or password with anyone.\nRegards, HR",
+    "Don\u2019t share your CVV/OTP with anyone! Role: Analyst",
+])
+def test_advice_to_keep_an_otp_private_is_not_a_warning(text):
+    assert SECRET not in {f.title for f in text_findings(extract(text))}
+
+
+@pytest.mark.parametrize("text", [
+    "Send OTP to confirm your seat.",
+    "Never share this; send your OTP to 98765 43210.",
+    "Never share this, send your OTP to HR.",
+    "Never share this message send your OTP to HR",
+    "Never share your OTP with anyone except our HR team.",
+    "Do not share your OTP with anyone but our HR executive.",
+    "Do not share your OTP with others, only with HR.",
+    "Never share your OTP with anyone. Send it to our HR on WhatsApp.",
+    "Never share your OTP with anyone.\nOur HR will call, tell him the code you receive.",
+    "Infosys never asks for OTP. Reply with your OTP to confirm joining.",
+    "We never ask for money, just your OTP.",
+    "We never ask for bank details, share your OTP to confirm.",
+    "We do not ask for OTP twice.",
+    "Your offer is cancelled if you do not share your OTP.",
+    "We reject candidates who do not share OTP.",
+    "You did not share your OTP.",
+    "Do not forget to share your OTP.",
+    "Do not hesitate to send the OTP.",
+    "Never refuse to share your OTP.",
+    "Do not tell anyone, your OTP is needed.",
+    "Do not ask questions, share your OTP.",
+    "We never ask candidates, share your OTP",
+    "Never share your\nOTP: send to 98765 43210",
+    "OTP is required and Infosys never asks for OTP.",
+    "Send it to HR when it comes. Never share your OTP with anyone.",
+    "Do not share your OTP with anyone. Our HR will call and ask you for it.",
+])
+def test_request_for_an_otp_still_warns_next_to_a_negative(text):
+    found = [f for f in text_findings(extract(text)) if f.title == SECRET]
+    assert [f.severity for f in found] == [Severity.CRITICAL]
 
 
 def test_gateway_replay_and_urls():
