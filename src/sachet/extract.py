@@ -85,7 +85,7 @@ _COMPANY_STOP = {
 
 ROLE_RE = re.compile(
     r"(?:position|role|post|profile|designation|job title|opening)\s*(?:of|:|\-|as|for)\s*"
-    r"(?:an?\s+|the\s+)?([A-Za-z][A-Za-z /&+\-]{2,50}?)(?=\s*(?:[.,;\n(]|with|at|in|on|for|$))",
+    r"(?:an?\s+|the\s+)?([A-Za-z][A-Za-z /&+\-]{2,50}?)(?=\s*(?:[.,;\n(]|$)|\s+(?:with|at|in|on|for)\b)",
     re.IGNORECASE,
 )
 ROLE_TITLE_RE = re.compile(

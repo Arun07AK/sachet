@@ -38,6 +38,16 @@ def test_extraction_money_phone_company():
     assert offer.fees[0].amount_inr == 2000
 
 
+@pytest.mark.parametrize("text, role", [
+    ("You are selected for the role of Software Engineer with Wipro Limited", "Software Engineer"),
+    ("We offer you the position of Data Analyst Intern at Zeta Labs.", "Data Analyst Intern"),
+    ("Role: Engineering Manager\nCity: Pune", "Engineering Manager"),
+    ("Role: Analyst", "Analyst"),
+])
+def test_role_is_not_cut_inside_a_word(text, role):
+    assert extract(text).role == role
+
+
 def test_domains():
     assert domains.registrable("https://jobs.example.co.in/a") == "example.co.in"
     assert domains.is_free_mail("gmail.com")
