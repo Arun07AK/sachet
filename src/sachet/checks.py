@@ -9,8 +9,49 @@ from . import domains
 from .models import Finding, Money, Severity, Source
 
 _SCAM = re.compile(r"\b(?:scams?|frauds?|fakes?|beware|cheats?|complaints?)\b", re.IGNORECASE)
-# Every mail domain on such a page is trusted as the company's own, so this stays narrower than _SCAM.
-_ADVISORY = re.compile(r"\b(?:scam|fraud|fake|beware|cheat|complaint)\b", re.IGNORECASE)
+
+# A company's fraud page names the scammers' mail domains as well as its own. Another domain on it is
+# only trusted when a complete sentence has one of the three forms in _own_mail_domains and no other
+# word. "Not", "fraudsters say", a quote, a colon or a cut-off sentence all mean no trust.
+_ADDRESS = r"[\w.+-]*@[a-z0-9.-]+\.[a-z]{2,}"
+_ADDRESSES = re.compile(
+    rf"{_ADDRESS}(?:\s*(?:[,/]|\bor\b|\band\b)\s*(?:(?:or|and)\s+)?{_ADDRESS})*", re.IGNORECASE)
+_REAL = "(?:official|genuine|authentic|legitimate)"
+_ONLY = "(?:only|always|exclusively|solely)"
+
+
+def _own_mail_domains(text, official):
+    """Mail domains that a page on the official site clearly calls the company's own."""
+    named = []
+
+    def number(match):
+        named.append(re.findall(r"@([a-z0-9.-]+)", match.group(0).lower()))
+        return f"\0{len(named) - 1}\0"
+
+    text = _ADDRESSES.sub(number, " ".join(text.replace("\0", " ").split()))
+    brand = "[ -]?".join(domains.label(official).replace("-", ""))
+    kind = rf"(?:{brand}|hr|job|recruitment|employment|internship|interview|company|corporate|e-?mail|mail|offer)"
+    mail = (rf"(?:{kind} )*(?:e-?mails?|mails?|messages?|communications?|offers?|letters?|invitations?|"
+            r"recruiters?|domains?|address(?:es)?|ids?)")
+    mails = rf"{mail}(?:(?:,|,? and|,? or) {mail})*"
+    address = r"\0(\d+)\0"
+    forms = (
+        # "All genuine offers come only from @x.in", "Our official email is hr@x.in"
+        (rf"(?:(?:all|any|only|the|our) )*(?:{brand} )?(?:{_REAL}|our(?=.* {_ONLY} )) {mails} "
+         rf"(?:(?:is|are|will be)(?: {_ONLY})?(?: sent| issued)?|(?:will )?(?:come|end)s?)(?: {_ONLY})?"
+         rf"(?: (?:from|with|in|via|by|at))?(?: (?:the|our|{_REAL}|{mail}))* {address}(?: only)?"),
+        # "Only emails from @x.in are genuine"
+        rf"(?:(?:all|any|only|the|our) )*{mails} (?:from|with|ending (?:with|in)) {address} are (?:the only )?{_REAL}",
+        # "Report fake offers to help@x.in"
+        rf"(?:(?:please|kindly) )?report (?:any |all |such )*(?:fake|fraudulent|suspicious|scam|fraud)(?: {mails})? to {address}",
+    )
+    found = {domain for group in named for domain in group if domain == official}
+    for sentence in re.split(r"(?:(?<=[a-z]{4}[.!])|(?<=\0[.!])) (?=[A-Z])", text):
+        for form in forms:
+            match = re.fullmatch(form + "[.!]?", sentence.lower())
+            if match and sentence[0].isupper():  # a small letter means that the start was cut off
+                found.update(named[int(match.group(1))])
+    return found
 
 
 def _items(data, *keys):
@@ -63,12 +104,11 @@ def footprint(ctx):
     ctx.footprint_size = "large" if kg or len(matching) >= 6 else ("small" if matching else "none")
     for item in organic:
         if (ctx.official_domain and domains.registrable(item.get("link", "")) == ctx.official_domain
-                and _ADVISORY.search(item.get("title", "") + " " + item.get("snippet", ""))):
+                and _SCAM.search(item.get("title", "") + " " + item.get("snippet", ""))):
             findings.append(Finding("footprint", Severity.INFO,
                                     "The company publishes a recruitment fraud advisory",
                                     item.get("snippet", ""), _source(item)))
-            ctx.advisory_domains.update(re.findall(r"@([a-z0-9.-]+\.[a-z]{2,})",
-                                                    item.get("snippet", "").lower()))
+            ctx.advisory_domains |= _own_mail_domains(item.get("snippet", ""), ctx.official_domain)
     return findings
 
 

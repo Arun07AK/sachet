@@ -63,7 +63,7 @@ Jobs.
 
 | Check | SerpApi engine | Why it matters |
 |---|---|---|
-| Company footprint | Google Search (`web_search`) | Knowledge graph, official website, registry mirrors (MCA records), and the company's own recruitment fraud advisory, which often names its real mail domain |
+| Company footprint | Google Search (`web_search`) | Knowledge graph, official website, registry mirrors (MCA records), and the company's own recruitment fraud advisory. A mail domain named there is trusted only when the page clearly calls it genuine, because advisories also list the scammers' addresses |
 | Domain consistency | uses the footprint result | Flags recruiter domains that imitate the official domain (`infosys-hrdesk.in` vs `infosys.com`) |
 | Complaints | Google Search | Consumer complaint sites, Reddit, Quora threads that name the company |
 | Contact trace | Google Search | Whether the recruiter's phone number or free-mail address appears in scam reports |

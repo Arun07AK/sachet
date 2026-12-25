@@ -261,6 +261,71 @@ def test_page_listing_scams_does_not_make_a_domain_official():
     assert checks.domain_consistency(ctx)[0].severity == Severity.CRITICAL
 
 
+def recruiter_domain_after_reading(snippet, title="Kavera recruitment fraud alert"):
+    """Check an offer from kavera-hiring.in after the company's own page said this."""
+    ctx = context(Offer("", company=COMPANY, emails=["hr@kavera-hiring.in"]))
+    searches(ctx, ("Kavera Analytics", "https://kavera-analytics.in/", "Home"),
+             (title, "https://kavera-analytics.in/alerts", snippet))
+    checks.footprint(ctx)
+    return checks.domain_consistency(ctx)[0]
+
+
+@pytest.mark.parametrize("snippet", [
+    "Fake offers are sent from hr@kavera-hiring.in",
+    "Beware of hr@kavera-hiring.in.",
+    "Beware fake recruiters. They write from hr@kavera-hiring.in.",
+    "Fraudsters say that all official emails come only from hr@kavera-hiring.in.",
+    "Official-looking fake emails are sent from hr@kavera-hiring.in.",
+    "Unofficial emails are sent from hr@kavera-hiring.in. Beware.",
+    "Offers from hr@kavera-hiring.in are not genuine. Beware.",
+    "Beware. Genuine offers never come from hr@kavera-hiring.in.",
+    "Beware. Genuine offers come only from @kavera-analytics.in, not from hr@kavera-hiring.in.",
+    "Beware. Genuine offers come from @kavera-analytics.in and fake ones from @kavera-hiring.in.",
+    "Beware. Genuine offers come from @kavera-analytics.in. Others come from @kavera-hiring.in.",
+    "Beware. Is hr@kavera-hiring.in official? No.",
+    'Fake mail: "All official emails are sent only from hr@kavera-hiring.in."',
+    "Fake mail: All official emails are sent only from hr@kavera-hiring.in.",
+    "Beware. Do not believe that ... official emails are sent only from hr@kavera-hiring.in.",
+    "Beware. Official emails are sent from hr@kavera-hiring.in ... are fake.",
+    "Scammers use fake IDs, e.g. Official emails from hr@kavera-hiring.in.",
+    "Do not trust Kavera Pvt. Ltd. Official emails from hr@kavera-hiring.in.",
+    "Report fake offers from hr@kavera-hiring.in to help@kavera-analytics.in.",
+    "Report fraud by hr@kavera-hiring.in.",
+    "The fake mail asks you to write to hr@kavera-hiring.in.",
+    "official emails are sent from hr@kavera-hiring.in. Beware of fake offers.",
+    "Beware of a job scam. Emails with the company official letter are sent from hr@kavera-hiring.in.",
+    "Beware of a job scam. The offers are sent only by email from hr@kavera-hiring.in.",
+    "Beware of a job scam. Our company offers are sent from hr@kavera-hiring.in.",
+    "Beware of a job scam. Please report to hr@kavera-hiring.in.",
+    "Beware. Genuine offers come only from @kavera-analytics.in. Mr. Rao wrote from @kavera-hiring.in.",
+])
+def test_domain_named_on_a_fraud_page_is_not_trusted(snippet):
+    found = recruiter_domain_after_reading(snippet)
+    assert (found.severity, found.title) == (Severity.CRITICAL, "Domain imitates the company")
+
+
+def test_company_name_in_the_offer_cannot_hide_a_warning():
+    ctx = context(Offer("", company="Kavera not", emails=["hr@kavera-hiring.in"]))
+    searches(ctx, ("Kavera fraud alert", "https://kavera.in/alerts",
+                   "Beware. Genuine Kavera offers are not sent from hr@kavera-hiring.in."))
+    checks.footprint(ctx)
+    assert ctx.official_domain == "kavera.in"
+    assert checks.domain_consistency(ctx)[0].severity == Severity.CRITICAL
+
+
+@pytest.mark.parametrize("snippet", [
+    "Beware of fake offers. Genuine offers come only from @kavera-hiring.in.",
+    "Beware! Our official emails are always sent from hr@kavera-hiring.in",
+    "Beware of fraud. Only emails from @kavera-hiring.in are genuine. We never ask for money.",
+    ("All official Kavera Analytics emails come from @kavera-analytics.in or @kavera-hiring.in. "
+     "Fake offers are sent from hr@kavera-jobs.in."),
+    "Beware of scams. Please report fake offers to help@kavera-hiring.in.",
+])
+def test_domain_the_company_calls_genuine_is_trusted(snippet):
+    found = recruiter_domain_after_reading(snippet)
+    assert (found.severity, found.title) == (Severity.POSITIVE, "Recruiter uses the official domain")
+
+
 def test_maps_jobs_and_probe():
     ctx = context()
     checks.footprint(ctx)
