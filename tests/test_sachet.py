@@ -221,6 +221,33 @@ def test_scam_reports_news_and_contact():
     assert checks.scam_reports(scam)[0].severity == Severity.HIGH
 
 
+def searches(ctx, *results):
+    """Answer every web search of this investigation with the given (title, link, snippet) rows."""
+    rows = [{"title": t, "link": link, "snippet": s} for t, link, s in results]
+    ctx.tools.web_json = lambda query: {"organic_results": rows}
+    ctx.tools.news_json = lambda query: {"news_results": rows}
+
+
+@pytest.mark.parametrize("word", ["scams", "frauds", "complaints", "cheats", "fakes", "Scam"])
+def test_scam_reports_are_found_when_the_word_is_plural(word):
+    ctx = context()
+    ctx.offer.phones = ["+91 98765 43210"]
+    searches(ctx, (f"Kavera {word}", "https://voxya.com/kavera", "98765 43210"))
+    assert checks.scam_reports(ctx)
+    assert checks.news(ctx)
+    assert checks.contact_trace(ctx)[0].severity == Severity.HIGH
+    assert checks.domain_probe(ctx, "kavera-jobs.in")[0].title == "Domain appears in scam reports"
+
+
+def test_page_listing_scams_does_not_make_a_domain_official():
+    ctx = context()
+    searches(ctx, ("Kavera recruitment scams", "https://kavera-analytics.in/alerts",
+                   "Offers are sent from hr@kavera-analytics-careers.in"))
+    checks.footprint(ctx)
+    ctx.offer.emails = ["hr@kavera-analytics-careers.in"]
+    assert checks.domain_consistency(ctx)[0].severity == Severity.CRITICAL
+
+
 def test_maps_jobs_and_probe():
     ctx = context()
     checks.footprint(ctx)

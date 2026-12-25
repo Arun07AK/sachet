@@ -8,7 +8,9 @@ from itertools import chain
 from . import domains
 from .models import Finding, Money, Severity, Source
 
-_SCAM = re.compile(r"\b(?:scam|fraud|fake|beware|cheat|complaint)\b", re.IGNORECASE)
+_SCAM = re.compile(r"\b(?:scams?|frauds?|fakes?|beware|cheats?|complaints?)\b", re.IGNORECASE)
+# Every mail domain on such a page is trusted as the company's own, so this stays narrower than _SCAM.
+_ADVISORY = re.compile(r"\b(?:scam|fraud|fake|beware|cheat|complaint)\b", re.IGNORECASE)
 
 
 def _items(data, *keys):
@@ -61,7 +63,7 @@ def footprint(ctx):
     ctx.footprint_size = "large" if kg or len(matching) >= 6 else ("small" if matching else "none")
     for item in organic:
         if (ctx.official_domain and domains.registrable(item.get("link", "")) == ctx.official_domain
-                and _SCAM.search(item.get("title", "") + " " + item.get("snippet", ""))):
+                and _ADVISORY.search(item.get("title", "") + " " + item.get("snippet", ""))):
             findings.append(Finding("footprint", Severity.INFO,
                                     "The company publishes a recruitment fraud advisory",
                                     item.get("snippet", ""), _source(item)))
