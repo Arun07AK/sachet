@@ -165,6 +165,21 @@ def test_maps_jobs_and_probe():
     assert checks.domain_probe(ctx, "kavera-analytics-careers.in")[0].severity == Severity.HIGH
 
 
+@pytest.mark.parametrize("text, monthly", [
+    ("₹25K-₹30K a month", 30000),
+    ("₹300,000 a year", 25000),
+    ("₹6 LPA", 50000),
+    ("₹3L-₹6L a year", 50000),
+    ("₹900 a day", 23400),
+    ("₹5,000 a week", 21650),
+    ("₹200 an hour", 41600),
+    ("₹3L-₹6L", 50000),
+    ("Competitive", None),
+])
+def test_listing_salary_is_read_per_month(text, monthly):
+    assert checks._salary_max(text) == (None if monthly is None else pytest.approx(monthly))
+
+
 def test_planner_replan_and_citations():
     offer = Offer("Company: Kavera Analytics Pvt Ltd", company=COMPANY, role="Analyst",
                   city="Pune", emails=["hr@kavera-analytics-careers.in"])

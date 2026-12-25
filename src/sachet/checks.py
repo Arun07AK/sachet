@@ -6,7 +6,7 @@ import re
 from itertools import chain
 
 from . import domains
-from .models import Finding, Severity, Source
+from .models import Finding, Money, Severity, Source
 
 _SCAM = re.compile(r"\b(?:scam|fraud|fake|beware|cheat|complaint)\b", re.IGNORECASE)
 
@@ -162,23 +162,20 @@ def office_maps(ctx):
     return []
 
 
+_SALARY = re.compile(r"(\d+(?:\.\d+)?)\s*(k|l|lpa|lakhs?|lacs?)?\b")
+
+
 def _salary_max(text):
-    numbers = re.findall(r"\d+(?:\.\d+)?", text.replace(",", ""))
-    if not numbers:
+    """Highest figure in a listing's salary text, as rupees per month."""
+    low = text.lower().replace(",", "")
+    found = _SALARY.findall(low)
+    if not found:
         return None
-    amount = max(float(n) for n in numbers)
-    low = text.lower()
-    if "lpa" in low or "lakh" in low:
-        return amount * 100000 / 12
-    if "k" in low:
-        amount *= 1000
-    if "year" in low or "annum" in low:
-        amount /= 12
-    elif "week" in low:
-        amount *= 4.33
-    elif "day" in low:
-        amount *= 26
-    return amount
+    amount = max(float(number) * (1000 if unit == "k" else 100000 if unit else 1) for number, unit in found)
+    period = next((p for p in ("month", "year", "week", "day", "hour") if p in low), None)
+    if period is None:  # Pay quoted in lakhs is yearly unless it says otherwise.
+        period = "year" if "annum" in low or any(unit.startswith("l") for _, unit in found) else "month"
+    return Money(text, amount, period).monthly_inr
 
 
 def job_listing(ctx):
