@@ -19,7 +19,9 @@ URL_RE = re.compile(
 )
 PHONE_RE = re.compile(r"(?<![\d+])(?:\+?91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}(?!\d)")
 
-_AMOUNT = r"(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)"
+# A plain number is only read from its first digit, and no amount has 20 comma groups. Without these
+# two limits every digit of a long run reads the rest of the run again.
+_AMOUNT = r"(\d{1,3}(?:,\d{2,3}){1,20}|(?<!\d)\d+(?:\.\d+)?)"
 _UNIT = r"\s*(k|thousand|lakhs?|lacs?|l|lpa|crores?|cr)?\b"
 MONEY_RE = re.compile(
     r"(?:₹|\brs\.?|\binr\b|\brupees\b)\s*" + _AMOUNT + _UNIT

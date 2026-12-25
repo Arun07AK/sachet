@@ -57,6 +57,15 @@ def test_long_blank_gap_is_read_quickly():
     assert time.monotonic() - start < 2  # takes about 15 seconds if every blank line rescans the rest
 
 
+@pytest.mark.parametrize("text", ["7" * 20_000, "111," * 5_000, "11," * 6_700],
+                         ids=["digits", "groups of three", "groups of two"])
+def test_long_runs_of_digits_do_not_stall_the_extractor(text):
+    start = time.process_time()  # own CPU time, so other programs on the machine do not count
+    offer = extract(f"Salary {text} end\nStipend ₹12,34,567 per month")
+    assert time.process_time() - start < 2  # 8 to 20 seconds if every digit rescans the rest
+    assert [(m.amount_inr, m.period) for m in offer.pay][-1] == (1234567, "month")
+
+
 def test_every_city_is_read_as_itself():
     assert {c: extract_city(f"Our office is in {c}, India") for c in CITIES} == {c: c for c in CITIES}
 
